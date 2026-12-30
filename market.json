@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "unit": "MOP million",
+  "ggrSource": "https://www.dicj.gov.mo/zh-hant/statistics_monthly_revenue.html",
+  "sources": {
+    "c10": {
+      "name": "智通財經 · 2026.11.10",
+      "url": "https://hk.investing.com/news/stock-market-news/article-1749363"
+    },
+    "c11": {
+      "name": "智通財經 · 2026.12.08",
+      "url": "https://hk.investing.com/news/stock-market-news/article-1794882"
+    },
+    "a11": {
+      "name": "ASEAN Gaming · 2026.12.09",
+      "url": "https://aseangaming.com/news/macau/09/12/2026/galaxy-entertainment-leads-macaus-november-market-share-gains-citigroup/"
+    }
+  },
+  "ggr": {
+    "2025-12": [
+      20888,
+      14.8
+    ],
+    "2026-01": [
+      22633,
+      24.0
+    ],
+    "2026-02": [
+      20627,
+      4.5
+    ],
+    "2026-03": [
+      22612,
+      15.0
+    ],
+    "2026-04": [
+      19894,
+      5.5
+    ],
+    "2026-05": [
+      22611,
+      6.7
+    ],
+    "2026-06": [
+      18522,
+      -12.1
+    ],
+    "2026-07": [
+      20260,
+      -8.4
+    ],
+    "2026-08": [
+      21891,
+      -1.2
+    ],
+    "2026-09": [
+      18063,
+      -1.2
+    ],
+    "2026-10": [
+      21680,
+      -10.0
+    ],
+    "2026-11": [
+      18774,
+      -11.0
+    ]
+  },
+  "shares": {
+    "2026-09": {
+      "values": {
+        "sands": 25.5,
+        "galaxy": 21.5,
+        "mgm": 18,
+        "melco": 13,
+        "wynn": 12,
+        "sjm": 10
+      },
+      "sources": [
+        "c10",
+        "c11",
+        "a11"
+      ],
+      "derived": true
+    },
+    "2026-10": {
+      "values": {
+        "sands": 25.5,
+        "galaxy": 19.5,
+        "mgm": 18,
+        "melco": 14.5,
+        "wynn": 13,
+        "sjm": 9.5
+      },
+      "sources": [
+        "c10",
+        "c11",
+        "a11"
+      ],
+      "derived": true
+    },
+    "2026-11": {
+      "values": {
+        "sands": 22,
+        "galaxy": 22,
+        "mgm": 18,
+        "melco": 16,
+        "wynn": 13,
+        "sjm": 9
+      },
+      "sources": [
+        "c11",
+        "a11"
+      ],
+      "derived": false
+    }
+  },
+  "provider": "Citi"
+}
