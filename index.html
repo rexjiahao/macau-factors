@@ -612,15 +612,16 @@ html[lang=en] #tidalGgr .tg-head h2{font-size:clamp(14px,4.7cqw,24px);letter-spa
 #no-shares .direction{width:clamp(68px,13cqw,135px);margin:0 auto .3em}
 #next-verified{font-size:clamp(13px,1.9cqw,20px);margin-top:.6em;border-bottom:1px solid currentColor;padding-bottom:.13em;font-weight:600}
 #next-verified:hover{background:var(--gold)}
-#no-shares[hidden],#next-verified[hidden],#waves.without-data :is(.mf-scale,.mf-fleet),.tide-controls .yr{display:none!important}
-#replay-dates{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:0;min-width:0;align-items:center}
+#no-shares[hidden],#next-verified[hidden],#waves.without-data :is(.mf-scale,.mf-fleet),.tide-controls[hidden],.tide-controls .yr:empty{display:none!important}
+.tide-controls{justify-content:center;gap:clamp(10px,2vw,25px)}
+.tide-controls .yr{display:block;padding:0;letter-spacing:.02em;font-size:1.12em}
+#replay-dates{display:grid;grid-template-columns:repeat(var(--slots,1),minmax(0,1fr));gap:0;min-width:0;max-width:calc(var(--slots,1) * 8.5rem);align-items:center}
 #replay-dates button{height:52px;flex-direction:column;justify-content:center;gap:8px;position:relative;min-width:0;font:500 clamp(14px,1.3vw,22px)/1 var(--sans);font-variant-numeric:tabular-nums}
 #replay-dates button span{display:flex;align-items:baseline;gap:3px;justify-content:center}
 #replay-dates button small{font-size:.77em;letter-spacing:-.04em}
 #replay-dates button i{width:100%;flex:none;height:1px}
 #replay-dates button i:before{display:none}
-#replay-dates button i:after{width:6px;height:6px;top:-3px;left:50%;transform:translateX(-50%);border-radius:50%;background:#fff9ea;border:1px solid #53689a}
-#replay-dates button.has-data i:after{background:var(--blue);border-color:var(--blue)}
+#replay-dates button i:after{width:6px;height:6px;top:-3px;left:50%;transform:translateX(-50%);border-radius:50%;background:var(--blue);border:1px solid var(--blue)}
 #replay-dates button[aria-pressed=true] i:after{width:12px;height:12px;top:-6px;background:var(--gold);border:1.5px solid var(--blue);left:50%}
 #replay-dates button[aria-pressed=true] i:before{display:block;height:3px;top:-1px}
 #replay-dates button:is(:hover,:focus-visible) span{color:var(--blue);text-decoration:underline;text-underline-offset:4px}
@@ -635,7 +636,8 @@ html[lang=en] #tidalGgr .tg-head h2{font-size:clamp(14px,4.7cqw,24px);letter-spa
 #market-notes .scroll-table th:first-child{position:sticky;left:0;background:#fff9e9}
 #share-table :is(td,th){padding-inline:.42em}
 @media(max-width:1100px){#market-notes{grid-template-columns:1fr;gap:25px}}
-@media(max-width:850px){#replay-dates{grid-template-columns:repeat(6,minmax(0,1fr))}#replay-dates button{height:44px}#replay-dates button span{gap:1px}}
+@media(max-width:850px){#replay-dates{grid-template-columns:repeat(var(--narrow,1),minmax(0,1fr))}#replay-dates button{height:44px}#replay-dates button span{gap:1px}}
+@media(max-width:460px){.tide-controls:has(#replay-dates button:nth-child(5)) .yr{display:none}}
 @media(max-width:610px){.shore{padding-top:65px}.tide-controls{gap:2%}#no-shares{gap:8px;background:radial-gradient(ellipse 67% 48% at 50% 47%,#fef8ea 34%,#fef8eaf7 57%,#fef8ea00)}#sky-month{fill-opacity:.5}#replay-dates button{font-size:13px}.water-title>div{font-size:13px}#lead-gap{font-size:clamp(13px,3.55cqw,17px)}}
 @media(max-width:385px){#replay-dates button{font-size:12px}#tide-toggle{width:34px;height:34px}}
 @media(prefers-reduced-motion:reduce){#sun-orbit,.mf-glow,#racing .craft{transition:none}}
@@ -739,8 +741,8 @@ html[lang=en] #tidalGgr .tg-head h2{font-size:clamp(14px,4.7cqw,24px);letter-spa
     <div id="replay-dates" role="group"></div>
   </div>
   <div class="credit">
-   <p class="zh">全澳博彩毛收入（GGR）取自博監局（DICJ）。實心點代表可核實的花旗市佔率估算，空心點代表暫缺。帆船賽只播放有數據的月份。</p>
-   <p class="en">Macau GGR comes from the gaming regulator (DICJ). Solid dots mark months with verified Citi estimates. The replay skips months with hollow dots.</p>
+   <p class="zh">全澳博彩毛收入（GGR）取自博監局（DICJ）。帆船賽只收錄六家博企市佔率均有花旗估算可查的月份。</p>
+   <p class="en">Macau GGR comes from the gaming regulator (DICJ). The race includes only months with verified Citi estimates for all six operators.</p>
    <button id="tide-more" aria-expanded="false" aria-controls="market-notes"><span class="zh">逐月數據與來源</span><span class="en">Data and sources</span><span aria-hidden="true">＋</span></button>
   </div>
   <section id="market-notes" hidden>
@@ -1535,7 +1537,9 @@ function tideRace(data){
  const short=d=>months[+d.slice(-2)-1];
  const nextRace=i=>verified.find(x=>x>i)??verified[0];
  const closest=i=>verified.reduce((a,b)=>Math.abs(b-i)<=Math.abs(a-i)?b:a,verified[0]);
- const position=i=>dates.length>1?i/(dates.length-1):1;
+ // Keep GGR on a twelve-month axis. The sun tracks the span of the actual races.
+ const first=verified[0]??0,final=verified.at(-1)??dates.length-1;
+ const position=i=>i<first?-.18*(first-i)/first:i>=final?1:(i-first)/(final-first);
  const solarX=i=>.40+.377*position(i);
  const names=['mgm','sjm','galaxy','melco','sands','wynn'];
  const flags=['#f79a50','#5aa198','#f3be36','#629bd7','#e96149','#3d9ba9'];
@@ -1549,7 +1553,7 @@ function tideRace(data){
  const path=(parent,d,attributes)=>svgEl('path',{d,...attributes},parent);
  const blue='#152f86',paper='#fff9e9',saffron='#ffd342';
  const root=$('#racing'),pause=$('#tide-toggle'),reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
- let idx=dates.length-1,last=idx,stamp=0,pos=0,playing=!reduced.matches&&verified.length>1&&verified.includes(idx),selected='',hover='',gMonth=dates[idx];
+ let idx=final,last=idx,stamp=0,pos=0,playing=!reduced.matches&&verified.length>1,selected='',hover='',gMonth=dates[idx];
  let manualReducedReplay=false,live=false,af,trackW=0,coef=0,offset=0,boats=[],full=0,sweep=1;
  const calendar=$('#replay-dates'),sky=$('.shore .sky'),gapBox=$('#no-shares'),jump=$('#next-verified');
  const orbit=$('#sun-orbit'),rays=$('#engraved-rays'),label=$('#sky-month');
@@ -1557,13 +1561,18 @@ function tideRace(data){
    const l=i%6===0?146:i%2===0?122:110;
    path(rays,'M0 -100V-'+l,{transform:'rotate('+i*5+')','stroke-width':i%6===0?1.6:1});
  }
- const times=dates.map((d,i)=>{
+ const yearLabel=$('.tide-controls .yr');
+ const sameYear=dates[first].slice(0,4)===dates[final].slice(0,4);
+ yearLabel.textContent=sameYear?dates[first].slice(0,4):'';
+ calendar.parentElement.hidden=!verified.length;
+ calendar.style.setProperty('--slots',Math.max(1,verified.length));
+ calendar.style.setProperty('--narrow',verified.length<=6?Math.max(1,verified.length):Math.ceil(verified.length/2));
+ const times=verified.map((i,k)=>{
    const b=make('button');b.type='button';b.append(make('span'),make('i'));b.onclick=()=>selectMonth(i);
-   b.classList.toggle('has-data',!!data.shares[d]);
    b.onkeydown=e=>{
-     const j={ArrowLeft:i-1,ArrowRight:i+1,Home:0,End:dates.length-1}[e.key];
-     if(j==null)return;
-     e.preventDefault();const n=Math.min(dates.length-1,Math.max(0,j));selectMonth(n);times[n].focus({preventScroll:true})
+     const j={ArrowLeft:k-1,ArrowRight:k+1,Home:0,End:verified.length-1}[e.key];
+     if(!Number.isInteger(j))return;
+     e.preventDefault();const n=Math.min(verified.length-1,Math.max(0,j));selectMonth(verified[n]);times[n].focus({preventScroll:true})
    };
    calendar.append(b);return b;
  });
@@ -1594,14 +1603,15 @@ function tideRace(data){
      if(near!=null){
        const n=dates[near];
        jump.textContent=choose('查看 '+n.slice(0,4)+' 年 '+Number(n.slice(5))+' 月市佔率','View '+short(n)+' '+n.slice(0,4)+' shares')+' →';
-       jump.onclick=()=>{selectMonth(near);times[near].focus({preventScroll:true})}
+       jump.onclick=()=>{selectMonth(near);times[verified.indexOf(near)].focus({preventScroll:true})}
      }
    }
  }
  function progress(){
-   times.forEach((b,i)=>{
-     b.setAttribute('aria-pressed',String(i===idx));
-     b.style.setProperty('--progress',i===idx?(pos*100)+'%':'0%')
+   times.forEach((b,k)=>{
+     const active=verified[k]===idx;
+     b.setAttribute('aria-pressed',String(active));
+     b.style.setProperty('--progress',active?(pos*100)+'%':'0%')
    })
  }
  function updateButton(){
@@ -1986,7 +1996,7 @@ function tideRace(data){
      return [m,...ids.map(id=>row.values[id]+'%')]
    }),true);
    const explain=(target,text)=>{const p=make('p');p.textContent=text;target.append(p)};
-   explain(revenue,choose('選取月份可同時查看賭收與市佔率。日出代表首月，正午代表末月。','Select a month to see both charts. The sun rises from the first month to the last.'));
+   explain(revenue,choose('折線圖顯示過去十二個月的賭收。帆船賽由首個有完整市佔率的月份開始，至最近一期結束。','The line chart covers 12 months. The race runs from the earliest verified month at sunrise to the latest at noon.'));
    explain(shares,choose('只採用花旗對全澳博彩毛收入的估算。星號表示該月部分數字由花旗披露的按月百分點變化推算。暫缺表示未能核實六家完整數據。','Only Citi estimates of total Macau GGR are shown. An asterisk marks a month with shares calculated from Citi’s reported changes in percentage points. Unavailable months lack a verified six-operator breakdown.'));
    order.forEach(k=>{
      const source=data.sources[k],used=dates.filter(d=>data.shares[d]?.sources.includes(k));
@@ -1998,12 +2008,15 @@ function tideRace(data){
    for(const r of $$('#market-notes tr[data-month]'))r.classList.toggle('current',r.dataset.month===dates[idx]);
  }
  function refresh(){
-   times.forEach((b,i)=>{
-     const d=dates[i],span=b.firstChild;
+   calendar.setAttribute('aria-label',choose('選取市佔率月份','Select a market share month'));
+   times.forEach((b,k)=>{
+     const d=dates[verified[k]],span=b.firstChild;
      span.textContent=choose(+d.slice(-2)+'月',short(d));
-     if(i===0||d.endsWith('-01')){const y=make('small');y.textContent='’'+d.slice(2,4)+(english?'':'/');if(!english)span.textContent=d.slice(-2);span.append(y)}
+     if(!sameYear&&(k===0||d.slice(0,4)!==dates[verified[k-1]].slice(0,4))){
+       const y=make('small');y.textContent='’'+d.slice(2,4)+(english?'':'/');if(!english)span.textContent=d.slice(-2);span.append(y)
+     }
      b.setAttribute('aria-label',d);
-     b.title=d.replace('-','.')+' · '+(data.shares[d]?choose('花旗估算','Citi estimates'):choose('市佔率暫缺','Market share unavailable'));
+     b.title=d.replace('-','.')+' · '+choose('花旗估算','Citi estimates');
      b.setAttribute('aria-description',b.title);
    });
    progress();updateButton();daylight();title();paint(0);markMonth();
