@@ -1067,106 +1067,327 @@ function tideRace(){
    playing=true;pos=0;stamp=0;gMonth=dates[idx];refresh();animate()
  };
  function title(){
-   const ranked=Object.values(data.shares[dates[idx]].values).sort((a,b)=>b-a),gap=+(ranked[0]-ranked[1]).toFixed(1);
+   const values=data.shares[dates[idx]].values,rows=standings[idx];
+   const leaders=rows.filter(item=>item.rank===1);
+   const first=rows[0].id,focus=hover||selected,target=$('#lead-gap');
    $('#reg-date').textContent=dates[idx].replace('-','.');
-   const target=$('#lead-gap');const focus=hover||selected;
-   if(focus){
-    target.replaceChildren();const el=make('button');el.dataset.operator=focus;el.setAttribute('data-no-marks','');el.style.textDecoration='underline dotted';el.setAttribute('aria-haspopup','dialog');
-    el.textContent=name(focus);target.append(el,choose('　佔 ','   '));
-    const percent=make('strong');percent.textContent=data.shares[dates[idx]].values[focus]+'%';target.append(percent);
-   }else{
-    target.innerHTML=gap?choose('頭兩名相差 <strong>'+gap+'</strong> 個百分點','The leader is <strong>'+gap+'</strong> pp ahead'):choose('兩家並列第一，各佔 <strong>'+ranked[0]+'%</strong>','Two share the lead at <strong>'+ranked[0]+'%</strong> each');
+   function operator(id){
+     const button=make('button'),icon=window.MFMarks.icon(id,true);
+     button.dataset.operator=id;
+     button.setAttribute('data-no-marks','');
+     button.setAttribute('aria-haspopup','dialog');
+     button.style.cssText='text-decoration:underline dotted;text-underline-offset:.17em;white-space:nowrap';
+     icon.style.cssText='display:inline-block;width:1.16em;height:1.16em;vertical-align:-.16em;margin-right:.16em';
+     button.append(icon,name(id));
+     return button;
    }
-   boats.forEach(({g,id})=>{g.classList.toggle('pin',focus===id);g.classList.toggle('dim',!!focus&&focus!==id);g.setAttribute('aria-pressed',String(selected===id))})
+   function number(value){const el=make('strong');el.textContent=value;return el}
+   if(focus){
+     target.replaceChildren(operator(focus),' · '+rankText(rows.find(r=>r.id===focus))+' · ',number(values[focus]+'%'));
+   }else if(leaders.length===1){
+     const gap=+(values[first]-values[rows[1].id]).toFixed(1);
+     target.replaceChildren(operator(first),choose(' 領先 ',' leads by '),number(gap),choose(' 個百分點',' pp'));
+   }else if(leaders.length===2){
+     const compact=trackW<410||(trackW>530&&trackW<675);
+     target.replaceChildren(operator(first),choose('、',' & '),operator(rows[1].id));
+     if(compact)target.append(choose(' 並列第一',' share first'));
+     else target.append(choose(' 並列第一，各佔 ',' tie at '),number(values[first]+'%'));
+   }else{
+     target.replaceChildren(choose(leaders.length+' 家並列第一，各佔 ',leaders.length+' share first place at '),number(values[first]+'%'));
+   }
+   for(const {g,id} of boats){
+     g.classList.toggle('pin',focus===id);
+     g.classList.toggle('dim',!!focus&&focus!==id);
+     g.setAttribute('aria-pressed',String(selected===id));
+   }
  }
+
+  // Ties retain the previous order and share a place. The next place
+  // counts every boat ahead, e.g. 1, 1, 3. The bow still measures share.
+  let order=names.slice();
+  const standings=dates.map(date=>{
+    const values=data.shares[date].values;
+    order=order.slice().sort((a,b)=>values[b]-values[a]);
+    const sorted=order.map(id=>values[id]);
+    return order.map(id=>{
+      const first=sorted.indexOf(values[id]);
+      return {id,rank:first+1,tied:sorted.lastIndexOf(values[id])!==first};
+    });
+  });
+ function rankText({rank,tied}){
+   return choose((tied?'並列':'')+'第'+rank+'名',(tied?'Joint ':'')+rank+(['','st','nd','rd'][rank]||'th'));
+ }
+
  function stage(){
    const width=root.getBoundingClientRect().width;if(!width)return;
    trackW=width;
    const W=Math.min(910,Math.max(352,Math.round(width))),small=W<540,medium=W<700;
    const H=small?409:medium?455:515,step=(H-57)/6,Y=step*1.035;
-   const s=small?.70:medium?.84:.977, type=small?14:medium?16:18;
-   full=step;offset=small?40:W*.075;coef=(W-offset-(small?30:W*.072))/30;
+   const s=small?.587:medium?.657:.752, type=small?14:medium?16:18;
+   // Reserve enough room for the two sails at the low end of the range
+   // and for the longest bilingual label at the high end, across all months.
+   const beam=1.14;
+   const limits=dates.flatMap(d=>Object.values(data.shares[d].values));
+   const gap=small?30:W*.072;
+   offset=small?44:Math.max(54,W*.075);
+   coef=(W-offset-(small?30:W*.072))/30;
+   const axis=Math.round((W-offset-gap)/coef);
+   const minX=102*beam*s+3,maxX=W-(small?75:medium?92:106);
+   const low=Math.min(...limits), high=Math.max(...limits);
+   coef=Math.min(coef,(maxX-offset)/high,(W-gap-minX)/(axis-low),
+     high>low?(maxX-minX)/(high-low):Infinity);
+   offset=Math.max(offset,minX-low*coef);
    const sea=svgEl('svg',{viewBox:'0 0 '+W+' '+H,'aria-label':choose('2026 年 9 至 11 月六家博企的博彩毛收入（GGR）市佔率估算','Estimated gross gaming revenue (GGR) shares, September to November 2026'),role:'group'});
    root.replaceChildren(sea);
    const defs=svgEl('defs',{},sea);
-   function grad(id,stops,vertical){
-     const p=svgEl('linearGradient',{id,x1:0,y1:0,x2:vertical?0:1,y2:vertical?1:0},defs);
-     stops.forEach(([offset,color,opacity=1])=>svgEl('stop',{offset,'stop-color':color,'stop-opacity':opacity},p))
+   const ink='#213f88', ivory='#fef8ea', base=H-32;
+   const group=(parent,attrs)=>svgEl('g',attrs,parent);
+   const line=(parent,d,w=.8,opacity=1,stroke=ink,fill='none')=>
+     path(parent,d,{stroke,fill,'stroke-width':w,opacity});
+   const use=(parent,id,attrs={})=>svgEl('use',{href:'#'+id,...attrs},parent);
+   function gradient(id,attrs,stops,tag='linearGradient'){
+     const gradient=svgEl(tag,{id,...attrs},defs);
+     for(const [offset,opacity] of stops)
+       svgEl('stop',{offset,'stop-color':ivory,'stop-opacity':opacity},gradient);
    }
-   grad('tidesea',[[0,'#a7b3cf'],[.045,'#e7f1f5'],[.32,'#d7e8fb'],[.65,'#bfdcf7'],[1,'#f2efdc']],true);
-   grad('edgehaze',[[0,paper,1],[.07,paper,0],[.92,paper,0],[1,paper,1]],false);
-   grad('lowlight',[[0,paper,0],[.85,paper,0],[1,'#fdf7e9',1]],true);
-   grad('wake',[[0,'#ffffff',.02],[1,'#ffffff',.98]],false);
-   const pat=svgEl('pattern',{id:'hatch',patternUnits:'userSpaceOnUse',width:2.1,height:2.1,patternTransform:'rotate(-30)'},defs);
-   path(pat,'M0 0H3',{stroke:blue,'stroke-width':.83});
-   const layer=svgEl('g',{class:'track'},sea),ht=H-24;
-   const rect=(fill)=>svgEl('rect',{width:W,height:ht,fill},layer);
-   rect('url(#tidesea)');
-   let seed=42;
+   gradient('mfSides',{},[[0,1],[.045,0],[.953,0],[1,1]]);
+   gradient('mfFoot',{x2:0,y2:1},[[0,0],[.88,0],[1,1]]);
+   gradient('mfCartouche',{},[[0,1],[.5,.98],[.7,.84],[1,0]],'radialGradient');
+   const layer=group(sea,{class:'track','aria-hidden':true,'stroke-linecap':'round','stroke-linejoin':'round'});
+   const crop=svgEl('clipPath',{id:'mfBay'},defs);
+   svgEl('rect',{width:W,height:base},crop);
+   const water=group(layer,{'data-art':'engraved-harbour','clip-path':'url(#mfBay)'});
+   const wash=fill=>svgEl('rect',{width:W,height:base,fill},water);
+   wash(ivory);
+
+   // Each ripple follows its neighbours. The spacing and swell increase
+   // towards the viewer. A fixed seed keeps the contours aligned on redraw.
+   let seed=2563;
    function rng(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
-   const lines=['','','',''];
-   for(let i=0;i<Math.floor(W*ht/57);i++){
-    let y=rng()*ht,x=rng()*W,len=1+rng()*W*.062,c=rng()*.999;
-    if(y<18){len*=.45;c*=.47}
-    let j=(x>W*.686&&x<W*.84&&c>.64)?3:c<.34?0:c<.5?1:2;
-    lines[j]+='M'+Math.round(x)+' '+y.toFixed(1)+'l'+len.toFixed(1)+' '+(rng()*.72-.36).toFixed(1)
+   const n=x=>Math.round(x*10)/10;
+   const marks=['','','','','',''];
+   const sun=.777*W;
+   for(let y=1;y<base;){
+     const z=y/base, d=Math.sqrt(z), wavelength=(small?42:53)*(1+1.42*d);
+     const amplitude=.23+3.9*z+1.1*d;
+     const at=x=>y+amplitude*(
+       .7*Math.sin(x*6.28/wavelength+y*.079+.95*Math.sin(x*.03-y*.035))+
+       .27*Math.sin(x*.133-y*.082)+.115*Math.cos(.24*x+.15*y)+
+       .66*Math.sin(x*.032+y*.062)+.25*Math.cos(x*.1+.16*y));
+     for(let x=-rng()*22;x<W;){
+       const length=(.09+rng()**1.6*.77)*wavelength;
+       const end=x+length;
+       const glow=Math.abs((x+end)*.5-sun)<W*(.02+.1*rng())&&rng()>.5;
+       const shadow=.45+.26*Math.cos(x*.051-y*.066)+.2*Math.sin(x*.11+y*.23);
+       const tone=glow?4:rng()>shadow+.1?0:rng()*.78>shadow-.22?1:2;
+       let segment='M'+n(x)+' '+n(at(x));
+       const count=Math.ceil(length/(5+4*d)),inc=length/count;
+       for(let k=0;k<count;k++){
+         const a=x+k*inc,b=a+inc,c=(a+b)/2;
+         segment+='Q'+n(c)+' '+n(2*at(c)-.5*(at(a)+at(b)))+' '+n(b)+' '+n(at(b));
+       }
+       marks[tone]+=segment;
+       x=end+(.5+rng()**1.6*23)*(1+z);
+     }
+     y+=(.9+d*2.32)*(rng()*.78+.64);
    }
-   lines.forEach((d,i)=>path(layer,d,{stroke:['#264caa','#5d81b9','#fffdf0','#ffe6a7'][i],'stroke-width':[.55,.72,.94,1.1][i],opacity:[.24,.36,.76,.66][i]}));
-   rect('url(#edgehaze)');rect('url(#lowlight)');
-   const base=H-32;
+   // Broken reflections of the bridge piers, waterfront and the setting sun.
+   function glints(x,y,count,spread,depth,tone){
+     for(let k=0;k<count;k++){
+       const v=rng(),a=x+(rng()-.5)*spread*(.7+v),b=y+depth*v;
+       const len=spread*(.04+.43*rng());
+       marks[tone]+='M'+n(a-len*.5)+' '+n(b)+'q'+n(len*.6)+' '+n(rng()-.5)+' '+n(len)+' '+n(rng()*.55-.275);
+     }
+   }
+   for(const x of [.102,.13,.163,.198,.236,.274,.314,.352,.39,.434])
+     glints(x*W,0,16,W*.016,5+x*38,3);
+   for(let i=0;i<(small?18:37);i++)glints(W*(.43+.52*rng()),0,12,15+rng()*14,7+25*rng(),2);
+   for(let i=0;i<(small?21:39);i++)glints(sun+(rng()-.5)*W*.12,rng()**1.55*base*.88,6,12+rng()*26,18,i%3?4:5);
+   const bands=marks.map((d,i)=>line(water,d,[.59,.7,.77,.8,.88,.8][i],[.145,.29,.48,.58,.57,.85][i],
+     i===4?'#eeb73e':i===5?ivory:ink));
+
+   // A small curl and its trailing trough, cut in several nested strokes.
+   const comb=group(defs,{id:'mfCrest'});
+   line(comb,'M0 5C18 7 24 1 34 1C42 1 49 4 56 1C66 -3 72 -12 83 -10Q78 -9 79 -6C80 -3 85 -5 85 -3C85 0 89 1 94 2Q103 4 119 2C87 12 38 5 0 5Z',.79,1,ink,ivory);
+   line(comb,'M12 6C33 4 28 1 43 3S62 4 71 -3Q75 -6 79 -6M36 5C52 6 62 8 73 -2L79 -5M54 7C68 7 69 1 80 -3M64 7Q74 1 82 -2M72 6Q78 2 85 1M78 6Q84 3 90 3M87 6L96 5M42 1Q53 1 60 -3M66 -6Q71 -10 76 -11',.68);
+   line(comb,'M83 -8Q89 -10 92 -7M85 -6Q90 -6 90 -4M94 -5l2 1M5 9Q13 10 26 7M23 9C40 5 55 14 75 8M72 10C87 6 92 11 112 6M95 10Q107 10 126 5M105 1C117 1 121 -2 130 -1',.72,.74);
+   for(let i=0;i<7;i++)line(comb,'M'+(60+2.6*i)+' '+n(1-.96*i)+'l4 -2.8',.56,.83);
+   const rill=group(defs,{id:'mfRill'});
+   line(rill,'M0 4C23 7 31 1 41 0Q52 -2 60 -6Q70 -11 84 -4C105 5 113 1 137 0Q122 7 95 5Q72 0 59 3Q34 9 0 4Z',.84,.87,ink,ivory);
+   line(rill,'M11 5C44 3 49 1 62 -5Q69 -9 76 -6M31 5Q48 3 63 -3T91 0M43 5Q65 -2 68 -2Q80 -3 90 1M57 3Q69 -2 78 1M81 1Q103 6 126 2M25 1L34 0M102 0L109 0',.72);
+   line(rill,'M15 8Q34 10 57 5T100 7M56 8Q68 3 85 6M77 9Q115 12 133 4M120 7L146 2M101 -3Q120 -1 131 -5M46 -4Q56 -6 62 -10M66 -10Q78 -11 83 -7',.68,.74);
+   const swell=group(defs,{id:'mfSwell'});
+   line(swell,'M0 6C26 4 30 10 53 1C68 -5 74 0 82 -4C89 -7 101 -12 110 -9Q101 -9 96 -3Q93 2 101 3C121 7 122 0 143 2Q126 3 121 7Q103 12 78 6C62 4 56 12 21 7Z',.88,1,ink,ivory);
+   line(swell,'M12 6C56 10 50 0 74 0Q82 0 92 -6M46 5C62 0 74 5 87 -2L99 -8M55 5Q62 4 75 4T97 -5M77 5Q87 5 94 0M84 6Q90 5 95 3M92 7Q96 5 100 6M100 8Q110 9 124 5M63 -4Q72 -3 80 -7M76 -8L81 -10M43 1L50 -1M108 -6Q113 -5 118 -2M108 -3L113 -1',.75);
+   line(swell,'M0 9C15 7 19 13 41 10M38 12Q68 6 87 10T131 8M60 12Q76 9 104 14M120 12Q141 5 153 6M125 -2Q133 -5 138 -4',.8,.75);
+   // Stagger the wave trains so no two rows read as parallel lanes.
+   const wavelets=[
+     [.013,.12,.58,0],[.29,.072,.42,1],[.83,.14,.66,2],[.68,.22,.69,0],[.04,.34,.88,1],
+     [.26,.45,.78,2],[.82,.41,.89,0],[.91,.48,.57,1],[.54,.59,.69,1],[.025,.58,1,2],
+     [.75,.68,.82,1],[.17,.73,.94,0],[.88,.79,1.09,2],[.038,.84,1.19,0],[.55,.905,1.14,2],
+     [.703,.929,.78,1],[.2,.943,.76,1],[.067,.47,.67,0],[.81,.292,.96,1],[.07,.87,.7,1]
+   ];
+   // Each crest has its own period. Its height rises and falls as the
+   // break travels forwards, with the furthest swells moving least.
+   const breakers=wavelets.map(([x,y,size,form],i)=>{
+     const sx=size*Math.min(1.14,W/735),sy=sx*(.43+.54*y)+(small?.1:0);
+     const crest=use(water,['mfCrest','mfRill','mfSwell'][form]);
+     return {crest,x:x*W,y:y*base,sx,sy,d:y,phase:i*2.399,rate:1.12+.38*Math.sin(1.4*i)};
+   });
+   const sunFlecks=Array.from({length:4},(_,j)=>{
+     let d='';
+     for(let i=0;i<(small?10:23);i++){
+       const v=rng()**1.6, x=sun+(rng()-.5)*W*(.09+v*.05),y=4+v*base*.88;
+       const len=3+rng()*(small?14:24);
+       d+='M'+n(x-len/2)+' '+n(y)+'q'+n(len*.4)+' '+n(1.4*Math.cos(i*2.4))+' '+n(len)+' 0';
+     }
+     return line(water,d,1.03,0,j%2?ivory:'#edaf27')
+   });
+   function tide(t){
+     // Hold the horizon and piers still. Move glints in and out of the gaps
+     // in the engraved lines instead of shifting the entire water surface.
+     bands[1].setAttribute('transform','translate('+n(3.8*Math.sin(.76*t))+' '+n(.66*Math.sin(1.38*t))+')');
+     bands[4].setAttribute('opacity',(.54+.13*Math.sin(1.5*t)).toFixed(2));
+     bands[5].setAttribute('transform','translate('+n(4*Math.cos(t))+' '+n(1.4*Math.sin(t*1.5))+')');
+     for(const [j,fleck] of sunFlecks.entries()){
+       const phase=1.92*t+j*1.67;
+       fleck.setAttribute('opacity',(.12+.77*(.5+.5*Math.sin(phase))**2).toFixed(2));
+       fleck.setAttribute('transform','translate('+n(3*Math.sin(phase*.89))+' '+n(1.7*Math.cos(phase))+')');
+     }
+     for(const {crest,x,y,sx,sy,d,phase,rate} of breakers){
+       const w=t*rate+phase, surge=Math.sin(w), lift=Math.cos(w);
+       const px=x+(small?6:10)*(.35+d)*surge,py=y-(.6+1.7*d)*lift;
+       crest.setAttribute('transform','translate('+n(px)+' '+n(py)+') scale('+sx+' '+(sy*(1+.29*lift)).toFixed(3)+')');
+       crest.setAttribute('opacity',(.44+.27*d+.22*lift).toFixed(2));
+     }
+   }
+   wash('url(#mfSides)');wash('url(#mfFoot)');
    path(layer,'M'+offset+' '+base+'h'+30*coef,{stroke:blue,'stroke-width':.9});
    for(let j=0;j<=30;j++){
-    const x=offset+coef*j;
-    path(layer,'M'+x+' '+base+'v'+(j%5===0?-11:-5),{stroke:blue,'stroke-width':.9});
-    if(j%5===0){
-     path(layer,'M'+x+' '+(base-12)+'V12',{stroke:blue,'stroke-dasharray':'3 6',opacity:.25,'stroke-width':.75});
-     svgEl('text',{x,y:H-7,fill:blue,'font-size':small?13:16,'text-anchor':'middle','font-family':'var(--serif)'},layer,j+'%')
-    }
+     const x=offset+coef*j;
+     path(layer,'M'+x+' '+base+'v'+(j%5===0?-11:-5),{stroke:blue,'stroke-width':.9});
+     if(j%5===0){
+       path(layer,'M'+x+' '+(base-12)+'V12',{stroke:blue,'stroke-dasharray':'2 5',opacity:.28,'stroke-width':.72});
+       svgEl('text',{x,y:H-7,fill:blue,'font-size':small?13:16,'text-anchor':'middle','font-family':'var(--serif)'},layer,j+'%')
+     }
    }
-   boats=names.map((id,i)=>{
-    const y=Y+i*step;
-    svgEl('circle',{cx:offset,cy:y,r:2.1,fill:blue},layer);
-    const g=svgEl('g',{role:'button',tabindex:0,class:'craft','data-vessel':id},sea);
-    const wake=svgEl('g',{'pointer-events':'none'},g);
-    for(let a=0;a<6;a++)path(wake,'M-6 '+(-a*1.43)+'l-180 '+(2-a*.56),{stroke:'url(#wake)','stroke-width':1.6});
-    const hull=svgEl('g',{stroke:blue,'stroke-width':1.3,fill:paper,'stroke-linecap':'round','stroke-linejoin':'round'},g);
-    const ship=svgEl('g',{transform:'scale('+s+')'},hull);
-    path(ship,'M-127 -12Q-112 -45 -59 -71L-56 -15Q-91 -22 -127 -12Z',{});
-    path(ship,'M-123 -15Q-105 -46 -62 -67Q-85 -59 -95 -26L-123 -15Z',{fill:'url(#hatch)','stroke-width':.55});
-    path(ship,'M-122 -17Q-96 -26 -60 -20M-119 -20Q-96 -29 -61 -23M-59 -71L-57 -20M-57 -67L-53 -9',{fill:'none','stroke-width':.75});
-    path(ship,'M-53 -63Q-24 -45 -7 -15Q-27 -24 -50 -14Z',{});
-    path(ship,'M-53 -63Q-36 -46 -27 -20L-50 -14Z',{fill:'url(#hatch)','stroke-width':.8});
-    path(ship,'M-48 -56Q-32 -46 -19 -22M-58 -75L-54 -9M-58 -71L-80 -74Q-73 -76 -58 -77Z',{fill:flags[i],'stroke-width':1});
-    path(ship,'M-135 -12Q-74 -8 -7 -15L-2 -16Q-14 3 -50 -1L-110 -2Q-126 -3 -135 -12Z',{});
-    path(ship,'M-132 -10Q-77 -3 -4 -14L-11 -8Q-51 1 -121 -5ZM-122 -4Q-80 1 -14 -7Q-26 4 -109 -1Z',{fill:blue,'stroke-width':.5});
-    svgEl('image',{x:-94,y:-53,width:30,height:30,href:window.MFMarks.icon(id,true).src,'aria-hidden':'true'},ship);
-    path(g,'M0 0l9 -12',{fill:'none',stroke:blue});
-    svgEl('circle',{cx:0,cy:0,r:3.7,stroke:blue,fill:saffron},g);
-    const group=svgEl('g',{transform:'translate('+(small?8:13)+' -5)'},g);
-    svgEl('rect',{x:-4,y:small?-41:-53,width:small?66:86,height:small?47:58,rx:5,fill:'transparent',class:'hilite'},group);
-    svgEl('text',{x:0,y:small?-24:-30,'font-size':type,'font-weight':650,class:'opname'},group,name(id));
-    const value=svgEl('text',{x:0,y:0,'font-size':small?21:medium?24:28,'font-family':'var(--serif)','font-weight':600},group);
-    const activate=()=>{stop();hover='';selected=selected===id?'':id;title()};
-    g.addEventListener('click',activate);
-    g.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&!selected){hover=id;title()}});
-    g.addEventListener('pointerleave',()=>{hover='';title()});
-    g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();activate()}});
-    return {id,g,hull,value,y};
+
+   // A sloop in profile. The mast rises from the deck, with a full mainsail
+   // aft and a narrow jib on the forestay. The waterline is y = 92.
+   const rig=group(defs,{id:'mfSloop',fill:'none','stroke-linecap':'round','stroke-linejoin':'round'});
+   const print=(d,w=.9,a=1,fill='none')=>line(rig,d,w,a,ink,fill);
+   const light='#fffcef', shade='#c3cfe2';
+   // Fine standing rigging and a tapered mast.
+   print('M13 77L54 7L97 76M46 78L55 18L66 76',.85,.8);
+   print('M53.6 2L56.8 77H59L54.5 2Z',.83,1,ink);
+   print('M13 68L31 78M29 68L37 77M62 69L71 77M91 66L96 75',.74);
+   // A wide pale panel keeps the rank clear of the sail seams.
+   print('M52 10C35 22 18 43 9 67Q25 62 54 68Z',1.28,1,'currentColor');
+   print('M10 66Q23 33 51 12Q28 30 22 63Z',.36,.8,shade);
+   for(let j=0;j<6;j++){
+     const x=n(12+j*1.88);
+     print('M'+x+' '+n(64-j*.3)+'Q'+n(25+j*.62)+' '+n(32+j*.32)+' 50 13',.68,.91-j*.063);
+   }
+   print('M11 65Q24 60 52 66M13 62Q25 58 51 64M18 49Q23 47 25 47M26 36Q36 30 51 31M36 25Q43 21 51 22M49 17Q50 41 51 65M52 21L53 67',.72,.86);
+   print('M8 68L55 69M9 69L56 70',1.08);
+   print('M59 18Q77 37 93 66Q80 62 61 70Q68 44 59 18Z',1.15,1,light);
+   print('M60 21Q68 41 62 69Q70 65 79 64Q70 49 60 21Z',.44,.78,shade);
+   for(let j=0;j<9;j++){
+     print('M'+n(63+j*1.92)+' '+n(67-5.2*(1-(1-j/9)**2))+'Q'+n(67+j*1.28)+' '+n(49-j*.23)+' 60 21',.7,.96-j*.061);
+   }
+   print('M64 26Q80 46 90 64M65 66Q79 60 93 65M67 40Q73 39 77 41M70 51Q79 49 85 53M59 18L55 10M93 66L98 75',.72);
+   // Low cabin, open rail, rising bow, and two fair strakes on the hull.
+   print('M6 78L6 74L19 74L25 79M16 74V78M32 79L39 74H60L69 79M81 78L85 73L97 72L99 75M92 73L93 77',.88);
+   print('M33 79L39 74H61L69 79Z',.89,1,light);
+   print('M41 76.2H46M49 76.2H54M57 76.2H61',1.25);
+   print('M1 77Q43 83 101 74L90 85Q85 91 70 91H28Q18 91 10 85Z',1.1,1,light);
+   print('M9 82Q53 88 96 79L87 87Q83 91 69 91H27Q17 90 9 82Z',.53,1,ink);
+   print('M2 78.7Q49 85 99 76M91 76L98 74L101 72',.94);
+   line(rig,'M13 85Q54 90 92 82',1,.91,light);
+   line(rig,'M22 88Q54 92 85 86',.54,.85,light);
+   for(let i=0;i<6;i++)svgEl('circle',{cx:26+i*9,cy:n(82.9-(i-1)**2*.09),r:.88,fill:ink},rig);
+   // A long, shallow swallowtail, with a single fold.
+   print('M54 4C46 0 40 7 26 4L31 7L24 10C38 13 45 5 54 9Z',1,1,saffron);
+   print('M53 6C47 3 41 10 30 8',.61,.82);
+   svgEl('circle',{cx:54,cy:2,r:1.25,fill:ink},rig);
+   const foam=group(defs,{id:'mfSpume',fill:'none','stroke-linecap':'round'});
+   line(foam,'M-48 95Q-5 90 22 90Q58 94 89 85L104 88Q87 100 42 98Z',0,.93,ivory,ivory);
+   line(foam,'M-50 95Q-34 96 -17 92T7 91L21 89M-27 90Q-9 91 4 87T19 88M5 86L10 85M14 86L18 86M72 92Q82 91 87 86Q90 83 94 84M86 89L94 86L99 87M92 90L98 89',1,.78);
+   line(foam,'M-42 98L-28 97M-19 95Q7 95 16 92L37 92M3 97L22 95M28 95Q43 91 59 94L78 92M46 97L70 96M34 99L52 99M78 95L89 93',.92,.66);
+   line(foam,'M16 90L38 92M40 93L66 92M68 92L78 91M30 95H55M64 95L77 94',1.16,.8);
+   line(foam,'M-12 92L15 89M5 94L23 91M26 92L38 93M79 91Q86 90 89 86L96 85',1.53,1,light);
+   const fleet=group(sea,{'stroke-linejoin':'round'});
+   const rowY=i=>Y+i*step;
+   boats=standings[idx].map(({id})=>{
+     const g=group(fleet,{role:'button',tabindex:0,class:'craft','data-vessel':id});
+     const place='scale('+(beam*s)+' '+s+') translate(-102 -92)';
+     const w=small?70:medium?83:96,h=small?44:medium?50:56;
+     const dx=small?6:13;
+     svgEl('ellipse',{cx:dx+w*.43,cy:-h*.43-5,rx:w*.81,ry:h*.77,fill:'url(#mfCartouche)','pointer-events':'none'},g);
+     const hull=group(g,{}),ship=group(hull,{transform:place,'aria-hidden':'true'});
+     const mainsail=use(ship,'mfSloop');
+     const marker=group(ship,{class:'placing',transform:'translate(37.8 47) scale('+(1/beam)+' 1)'});
+     const numeral=svgEl('text',{x:0,y:10,fill:blue,'font-size':30,'font-weight':700,'text-anchor':'middle','font-family':'var(--serif)'},marker);
+     const wake=use(g,'mfSpume',{transform:place,'pointer-events':'none','aria-hidden':'true'});
+     svgEl('rect',{x:-102*beam*s,y:-86*s,width:102*beam*s,height:86*s,fill:'transparent'},g);
+     const label=group(g,{transform:'translate('+dx+' -5)'});
+     svgEl('rect',{x:-4,y:-h+3,width:w,height:h+2,rx:5,fill:'transparent',class:'hilite'},label);
+     const icon=small?16:medium?19:22;
+     svgEl('image',{x:0,y:(small?-24:-30)-icon*.86,width:icon,height:icon,href:window.MFMarks.icon(id,true).src,'aria-hidden':'true'},label);
+     svgEl('text',{x:icon+3,y:small?-24:-30,'font-size':type,'font-weight':650,class:'opname'},label,name(id));
+     const value=svgEl('text',{x:0,y:0,class:'share','font-size':small?21:medium?24:28,'font-family':'var(--serif)','font-weight':600},label);
+     path(g,'M0 0l'+(small?5:9)+' -10',{fill:'none',stroke:blue,'stroke-width':.85});
+     svgEl('circle',{cx:0,cy:0,r:3.7,class:'bow',stroke:blue,fill:saffron},g);
+     const activate=()=>{stop();hover='';selected=selected===id?'':id;title()};
+     g.addEventListener('click',activate);
+     g.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&!selected){hover=id;title()}});
+     g.addEventListener('pointerleave',()=>{hover='';title()});
+     g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();activate()}});
+     return {id,g,hull,wake,value,marker,mainsail,numeral};
    });
+   let shown=-1;
+   function assignPlaces(){
+     const rows=standings[idx];
+     const reordered=rows.some(({id},i)=>id!==boats[i].id);
+     if(reordered)boats=rows.map(({id})=>boats.find(b=>b.id===id));
+     for(const [i,b] of boats.entries()){
+       const {rank}=rows[i],{marker,mainsail,numeral}=b;
+       marker.dataset.rank=b.g.dataset.rank=String(rank);
+       mainsail.setAttribute('color',rank===1?saffron:light);
+       numeral.textContent=rank;
+       b.g.setAttribute('aria-label',rankText(rows[i])+' · '+name(b.id)+' '+data.shares[dates[idx]].values[b.id]+'%');
+       if(reordered)fleet.append(b.g);
+     }
+     shown=idx;
+   }
+   renderRace=(time)=>{
+     if(shown!==idx)assignPlaces();
+     tide(time);
+     const before=data.shares[dates[last]].values,after=data.shares[dates[idx]].values;
+     const ease=sweep*sweep*(3-2*sweep);
+     for(const [i,b] of boats.entries()){
+       const val=before[b.id]+ease*(after[b.id]-before[b.id]);
+       const x=offset+coef*val;
+       b.g.setAttribute('transform','translate('+x.toFixed(2)+' '+rowY(i)+')');
+       const phase=1.64*time+i*1.42;
+       const rise=time===0?0:Math.sin(phase), heel=time===0?0:Math.sin(phase+.82);
+       b.hull.setAttribute('transform','translate(0 '+n(1.45*s*rise)+') rotate('+n(1.42*heel)+' '+n(-49*s)+' -4)');
+       b.wake.setAttribute('opacity',(.85-.13*rise).toFixed(2));
+       // Show published values only, even as the boats sail between months.
+       const str=after[b.id]+'%';
+       if(str!==b.value.textContent)b.value.textContent=str;
+     }
+   };
    paint(0);title()
  }
+ let renderRace=null,seaTime=0,previousFrame=0;
  function paint(t){
-   const before=data.shares[dates[last]].values,after=data.shares[dates[idx]].values;
-   const a=sweep*sweep*(3-2*sweep);
-   for(const [i,b] of boats.entries()){
-    const val=before[b.id]+a*(after[b.id]-before[b.id]);
-    const x=offset+coef*val;
-    b.g.setAttribute('transform','translate('+x.toFixed(2)+' '+b.y+')');
-    const pitch=t===0||reduced.matches?0:Math.sin(t/622+i*1.8);
-    b.hull.setAttribute('transform','translate(0 '+(.8*pitch).toFixed(2)+') rotate('+(.7*pitch).toFixed(2)+' -60 -5)');
-    const str=(Math.round(val*10)/10)+'%';if(str!==b.value.textContent)b.value.textContent=str;
-    const aria=name(b.id)+' '+after[b.id]+'%';if(b.g.getAttribute('aria-label')!==aria)b.g.setAttribute('aria-label',aria)
-   }
+   if(!renderRace)return;
+   // Use the existing replay clock, including pause, hidden tabs and reduced motion.
+   const next=playing&&!reduced.matches?t:0;
+   if(next&&previousFrame)seaTime+=Math.min(.1,(next-previousFrame)/1000);
+   previousFrame=next;
+   renderRace(reduced.matches?0:seaTime);
  }
  function tables(){
    const create=(header,rows)=>'<table><thead><tr>'+header.map(s=>'<th scope="col">'+s+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map((s,i)=>i?'<td>'+s+'</td>':'<th scope="row">'+s+'</th>').join('')+'</tr>').join('')+'</tbody></table>';
