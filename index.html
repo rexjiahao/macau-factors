@@ -1707,7 +1707,7 @@ function tideRace(data){
    coef=Math.min(coef,(maxX-offset)/high,(W-gap-minX)/(axis-low),
      high>low?(maxX-minX)/(high-low):Infinity);
    offset=Math.max(offset,minX-low*coef);
-   const sea=svgEl('svg',{viewBox:'0 0 '+W+' '+H,'aria-label':choose('全澳博彩毛收入（GGR）市佔率估算','Estimated shares of Macau GGR')+' · '+dates[0]+' – '+dates.at(-1),role:'group'});
+   const sea=svgEl('svg',{viewBox:'0 0 '+W+' '+H,'aria-label':choose('全澳博彩毛收入（GGR）市佔率估算','Estimated shares of Macau GGR')+' · '+(first===final?dates[first]:dates[first]+' – '+dates[final]),role:'group'});
    root.replaceChildren(sea);
    const defs=svgEl('defs',{},sea);
    const ink='#213f88', ivory='#fef8ea', base=H-32;
