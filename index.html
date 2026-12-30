@@ -1550,7 +1550,7 @@ function tideRace(data){
  const blue='#152f86',paper='#fff9e9',saffron='#ffd342';
  const root=$('#racing'),pause=$('#tide-toggle'),reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
  let idx=dates.length-1,last=idx,stamp=0,pos=0,playing=!reduced.matches&&verified.length>1&&verified.includes(idx),selected='',hover='',gMonth=dates[idx];
- let live=false,af,trackW=0,coef=0,offset=0,boats=[],full=0,sweep=1;
+ let manualReducedReplay=false,live=false,af,trackW=0,coef=0,offset=0,boats=[],full=0,sweep=1;
  const calendar=$('#replay-dates'),sky=$('.shore .sky'),gapBox=$('#no-shares'),jump=$('#next-verified');
  const orbit=$('#sun-orbit'),rays=$('#engraved-rays'),label=$('#sky-month');
  for(let i=0;i<72;i++){
@@ -1622,7 +1622,7 @@ function tideRace(data){
    if(playing){stop();return}
    if(verified.length<2)return;
    if(!verified.includes(idx)||(idx===verified.at(-1)&&pos>=1))idx=last=nextRace(idx);
-   playing=true;pos=0;stamp=0;gMonth=dates[idx];refresh();animate()
+   manualReducedReplay=reduced.matches;playing=true;pos=0;stamp=0;gMonth=dates[idx];refresh();animate()
  };
  function title(){
    if(!data.shares[dates[idx]]){ const amount=data.ggr[dates[idx]][0];$('#lead-gap').textContent=choose('全澳賭收 '+(amount/100).toFixed(2)+' 億澳門元','GGR · MOP '+(amount/1000).toFixed(3)+'bn');return }
@@ -1930,7 +1930,16 @@ function tideRace(data){
    }
    renderRace=(time)=>{
      tide(time);
-     if(!data.shares[dates[idx]])return;
+     if(!data.shares[dates[idx]]){
+       // A hidden SVG button can still expose the previous month's rank to assistive technology.
+       fleet.remove();
+       sea.setAttribute('aria-hidden','true');
+       return;
+     }
+     if(!fleet.parentNode){
+       sea.removeAttribute('aria-hidden');
+       sea.append(fleet);
+     }
      if(shown!==idx)assignPlaces();
      const after=data.shares[dates[idx]].values,before=data.shares[dates[last]]?.values||after;
      const ease=sweep*sweep*(3-2*sweep);
@@ -2002,7 +2011,8 @@ function tideRace(data){
  }
  function animate(){
    cancelAnimationFrame(af);
-   if(playing&&reduced.matches&&previousFrame)stop();
+   if(!reduced.matches)manualReducedReplay=false;
+   else if(playing&&!manualReducedReplay){stop();return}
    if(!playing||!home||current||document.hidden||!live||verified.length<2){stamp=0;return}
    af=requestAnimationFrame(t=>{
      if(stamp===0)stamp=t;
@@ -2023,7 +2033,7 @@ function tideRace(data){
  window.addEventListener('hashchange',()=>{if(home&&!current&&trackW===0)stage();animate()});
  new ResizeObserver(()=>{if(Math.abs(root.getBoundingClientRect().width-trackW)>.3)stage()}).observe(root);
  new IntersectionObserver(entries=>{live=entries[0].isIntersecting;animate()}).observe(root);
- reduced.addEventListener('change',e=>{if(e.matches)stop()});
+ reduced.addEventListener('change',e=>{manualReducedReplay=false;if(e.matches)stop()});
  daylight();stage();refresh();tables();animate()
 }
 harbourData().then(tideRace);
