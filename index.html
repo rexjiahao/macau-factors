@@ -508,7 +508,7 @@ html[lang=en] .reg-title .intro{max-width:100%}
 .reg-title .intro{max-width:100%}
 #doc{max-width:100vw}
 #lead-gap button{font-size:inherit}
-#racing .craft{outline:none;cursor:pointer;transition:opacity .25s}
+#racing .craft{outline:none;cursor:pointer;transition:opacity .25s,var(--month-motion)}
 #racing .craft:focus-visible .hilite,#racing .craft:hover .hilite,#racing .craft.pin .hilite{fill:#ffd342;opacity:.92}
 #racing .craft text{fill:#0f2884}
 #racing .craft.dim{opacity:.4}
@@ -607,7 +607,8 @@ html[lang=en] #tidalGgr .tg-head h2{font-size:clamp(14px,4.7cqw,24px);letter-spa
 #tidalGgr .tg-tick{font:20px var(--serif)}
 #tidalGgr .tg-month{font:19px var(--sans)}
 #tidalGgr .tg-year{font:16px var(--sans)}
-#tidalGgr .tg-plot text.tg-chosen{font-weight:700;fill:#102783}
+#tidalGgr .tg-point:not(.tg-chosen) .tg-highlight{display:none}
+#tidalGgr .tg-chosen .tg-month{font-weight:700;fill:#102783}
 @container (max-width:360px){
   #tidalGgr .tg-plot .tg-month,#tidalGgr .tg-plot .tg-tick{font-size:21px}
   #tidalGgr .tg-plot .tg-year{font-size:18px}
@@ -617,7 +618,8 @@ html[lang=en] #tidalGgr .tg-head h2{font-size:clamp(14px,4.7cqw,24px);letter-spa
 
 .shore>.sky{display:block;width:100%;height:auto;overflow:hidden}
 .shore>img{position:absolute;inset:auto 0 0;filter:url(#blue-ink);clip-path:polygon(0 62%,48% 62%,49% 56%,53% 57%,54% 40%,70% 40%,70% 0,100% 0,100% 100%,0 100%)}
-#sun-orbit,.mf-glow{transition:transform .92s cubic-bezier(.33,0,.12,1)}
+.seascape{--month-motion:transform .92s ease-in-out}
+#sun-orbit,.mf-glow{transition:var(--month-motion)}
 #sky-month{fill-opacity:.42;stroke-opacity:.96;stroke-width:5px}
 .water-title{pointer-events:none}
 .water-title button{pointer-events:auto}
@@ -1422,14 +1424,11 @@ const topicFromLink=new URLSearchParams(location.search).get('operator');
 if(topicFromLink&&operators.some(o=>o[0]===topicFromLink))showOperator(topicFromLink);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')toggleMenu(false)});
 window.addEventListener('resize',()=>toggleMenu(false));
-function renderTideGGR(data, month, isEnglish, onSelect) {
+function buildTideGGR(data, isEnglish, onSelect) {
   const host = document.getElementById('tidalGgr');
-  if (!host) return;
-  const months = Object.keys(data.ggr).sort().slice(-12);
-  const active = Math.max(0, months.indexOf(month));
-  const [value, yearChange] = data.ggr[months[active]];
+  if (!host) return () => {};
   const history = Object.keys(data.ggr).sort();
-  const previous = data.ggr[history[history.indexOf(month)-1]]?.[0] ?? null;
+  const months = history.slice(-12);
   const unit = isEnglish ? 'MOP bn' : '億澳門元';
   const formatValue = v => (v / (isEnglish ? 1000 : 100)).toFixed(isEnglish ? 3 : 2);
   const change = n => n == null ? '—' : (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n).toFixed(1) + '%';
@@ -1475,25 +1474,28 @@ function renderTideGGR(data, month, isEnglish, onSelect) {
     return `${i ? '<path d="M'+sep+' 184V238" stroke="#657ab4" opacity=".65"/>' : ''}<text x="${labelX}" y="236" class="tg-year" text-anchor="middle">${year}</text>`;
   }).join('');
   const dots = months.map((m, i) => {
-    const current = active === i;
-    return `<g transform="translate(${x(i)} 0)">
-      ${current ? '<path d="M0 '+y(values[i])+'V175" stroke="#2039b7" stroke-width="1.2"/><path d="M-13 216H13" stroke="#ffd342" stroke-width="3.8"/>' : ''}
-      <circle cx="0" cy="${y(values[i])}" r="${current ? 12.3 : 0}" fill="#ffd342" opacity=".3"/>
-      <circle cx="0" cy="${y(values[i])}" r="${current ? 7 : 4}" stroke="#102783" stroke-width="1.8" fill="${current ? '#ffd342' : 'var(--paper)'}"/>
-      <text x="0" y="206" text-anchor="middle" class="tg-month${current ? ' tg-chosen' : ''}">${Number(m.slice(5))}</text>
+    return `<g class="tg-point" transform="translate(${x(i)} 0)">
+      <circle cy="${y(values[i])}" r="4" stroke="#102783" stroke-width="1.8" fill="var(--paper)"/>
+      <g class="tg-highlight">
+        <path d="M0 ${y(values[i])}V175" stroke="#2039b7" stroke-width="1.2"/>
+        <path d="M-13 216H13" stroke="#ffd342" stroke-width="3.8"/>
+        <circle cy="${y(values[i])}" r="12.3" fill="#ffd342" opacity=".3"/>
+        <circle cy="${y(values[i])}" r="7" stroke="#102783" stroke-width="1.8" fill="#ffd342"/>
+      </g>
+      <text x="0" y="206" text-anchor="middle" class="tg-month">${Number(m.slice(5))}</text>
     </g>`;
   }).join('');
   const controls = months.map((m,i) => {
     const label = m.replace('-','.') + ' · ' + formatValue(data.ggr[m][0]) + ' ' + unit;
-    return `<button type="button" title="${label}" data-period="${m}" aria-label="${label}" aria-pressed="${active===i}" style="left:${x(i)/4.8}%;width:${414/(months.length-1)/4.8}%"></button>`;
+    return `<button type="button" title="${label}" data-period="${m}" aria-label="${label}" aria-pressed="false" style="left:${x(i)/4.8}%;width:${414/(months.length-1)/4.8}%"></button>`;
   }).join('');
   host.innerHTML = `
     <div class="tg-panel">
       <div class="tg-head"><h2>${isEnglish ? 'Gross gaming revenue (GGR)' : '全澳博彩毛收入（GGR）'}</h2>
-        <time datetime="${months[active]}">${months[active].replace('-','.')}</time></div>
-      <div class="tg-amount"><span>${formatValue(value)}</span><small>${unit}</small>${sun}</div>
-      <div class="tg-change"><span>${isEnglish ? 'YoY' : '按年'} <b>${change(yearChange)}</b></span>
-        <span>${isEnglish ? 'MoM' : '按月'} <b>${change(previous ? 100*(value/previous-1) : null)}</b></span></div>
+        <time></time></div>
+      <div class="tg-amount"><span></span><small>${unit}</small>${sun}</div>
+      <div class="tg-change"><span>${isEnglish ? 'YoY' : '按年'} <b></b></span>
+        <span>${isEnglish ? 'MoM' : '按月'} <b></b></span></div>
       <div class="tg-plot" role="group" aria-label="${isEnglish ? 'Choose a month to see GGR' : '選取月份查看博彩毛收入（GGR）'}">
         <svg viewBox="0 0 480 243" aria-hidden="true">
           <defs>
@@ -1521,6 +1523,25 @@ function renderTideGGR(data, month, isEnglish, onSelect) {
     });
   });
   if (anchor && months.includes(anchor)) buttons[months.indexOf(anchor)].focus({preventScroll:true});
+  // Keep the engraved chart and its keyboard controls in place during replay.
+  const markers = host.querySelectorAll('.tg-point');
+  const date = host.querySelector('time'), amount = host.querySelector('.tg-amount span');
+  const [yoy, mom] = host.querySelectorAll('.tg-change b');
+  return month => {
+    if (date.dateTime === month) return;
+    const [value, yearChange] = data.ggr[month];
+    const previous = data.ggr[history[history.indexOf(month)-1]]?.[0];
+    date.dateTime = month;
+    date.textContent = month.replace('-','.');
+    amount.textContent = formatValue(value);
+    yoy.textContent = change(yearChange);
+    mom.textContent = change(previous ? 100*(value/previous-1) : null);
+    buttons.forEach((button, i) => {
+      const active = months[i] === month;
+      markers[i].classList.toggle('tg-chosen', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+  };
 }
 
 // The embedded issue also runs offline. The live feed can only extend its dates.
@@ -1585,8 +1606,9 @@ function tideRace(data){
  const path=(parent,d,attributes)=>svgEl('path',{d,...attributes},parent);
  const blue='#152f86',paper='#fff9e9',saffron='#ffd342';
  const root=$('#racing'),pause=$('#tide-toggle'),reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
- let idx=final,last=idx,stamp=0,pos=0,playing=!reduced.matches&&verified.length>1,selected='',hover='',gMonth=dates[idx];
- let manualReducedReplay=false,live=false,af,trackW=0,coef=0,offset=0,boats=[],full=0,sweep=1;
+ let idx=final,stamp=0,pos=0,playing=!reduced.matches&&verified.length>1,selected='',hover='';
+ let manualReducedReplay=false,live=false,af,trackW=0,coef=0,offset=0,boats=[];
+ let updateGGR;
  const calendar=$('#replay-dates'),sky=$('.shore .sky'),gapBox=$('#no-shares'),jump=$('#next-verified');
  const orbit=$('#sun-orbit'),rays=$('#engraved-rays'),label=$('#sky-month');
  for(let i=0;i<72;i++){
@@ -1648,30 +1670,34 @@ function tideRace(data){
  }
  function updateButton(){
    const text=playing?choose('暫停帆船賽','Pause race'):choose('播放有數據的月份','Play verified months');
+   if(pause.title===text)return;
    pause.hidden=verified.length<2;
    pause.title=text;pause.setAttribute('aria-label',text);
    pause.innerHTML='<svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="'+(playing?'M5 3h3v14H5zM12 3h3v14h-3z':'M5 2 18 10 5 18Z')+'"/></svg>';
  }
- function stop(){playing=false;stamp=0;pos=1;last=idx;sweep=1;progress();updateButton();paint(0)}
+ function pauseClock(){
+   cancelAnimationFrame(af);playing=false;stamp=0;pos=1;
+ }
+ function stop(){pauseClock();progress();updateButton();paint()}
  function selectMonth(i){
    if(i<0)return;
-   idx=i;gMonth=dates[i];hover='';
-   if(!data.shares[gMonth])selected='';
-   stop();refresh()
+   pauseClock();
+   idx=i;hover='';
+   if(!data.shares[dates[i]])selected='';
+   refresh()
  }
  function pickGgr(d){selectMonth(dates.indexOf(d))}
  pause.onclick=()=>{
    if(playing){stop();return}
    if(verified.length<2)return;
-   if(!verified.includes(idx)||(idx===verified.at(-1)&&pos>=1))idx=last=nextRace(idx);
-   manualReducedReplay=reduced.matches;playing=true;pos=0;stamp=0;gMonth=dates[idx];refresh();animate()
+   if(!verified.includes(idx)||(idx===verified.at(-1)&&pos>=1))idx=nextRace(idx);
+   manualReducedReplay=reduced.matches;playing=true;pos=0;stamp=0;refresh();animate()
  };
  function title(){
    if(!data.shares[dates[idx]]){ const amount=data.ggr[dates[idx]][0];$('#lead-gap').textContent=choose('全澳賭收 '+(amount/100).toFixed(2)+' 億澳門元','GGR · MOP '+(amount/1000).toFixed(3)+'bn');return }
    const values=data.shares[dates[idx]].values,rows=standings[idx];
    const leaders=rows.filter(item=>item.rank===1);
    const first=rows[0].id,focus=hover||selected,target=$('#lead-gap');
-   $('#reg-date').textContent=dates[idx].replace('-','.');
    function operator(id){
      const button=make('button'),icon=window.MFMarks.icon(id,true);
      button.dataset.operator=id;
@@ -1962,10 +1988,14 @@ function tideRace(data){
      if(reordered)boats=rows.map(({id})=>boats.find(b=>b.id===id));
      for(const [i,b] of boats.entries()){
        const {rank}=rows[i],{marker,mainsail,numeral}=b;
+       const share=data.shares[dates[idx]].values[b.id];
+       // The browser moves the fleet, sun and reflection together, even on manual changes.
+       b.g.style.transform='translate('+(offset+coef*share).toFixed(2)+'px,'+rowY(i)+'px)';
+       b.value.textContent=share+'%';
        marker.dataset.rank=b.g.dataset.rank=String(rank);
        mainsail.setAttribute('color',rank===1?saffron:light);
        numeral.textContent=rank;
-       b.g.setAttribute('aria-label',rankText(rows[i])+' · '+name(b.id)+' '+data.shares[dates[idx]].values[b.id]+'%');
+       b.g.setAttribute('aria-label',rankText(rows[i])+' · '+name(b.id)+' '+share+'%');
        if(reordered)fleet.append(b.g);
      }
      shown=idx;
@@ -1983,30 +2013,18 @@ function tideRace(data){
        sea.append(fleet);
      }
      if(shown!==idx)assignPlaces();
-     const after=data.shares[dates[idx]].values,before=data.shares[dates[last]]?.values||after;
-     const ease=sweep*sweep*(3-2*sweep);
      for(const [i,b] of boats.entries()){
-       const val=before[b.id]+ease*(after[b.id]-before[b.id]);
-       const x=offset+coef*val;
-       b.g.setAttribute('transform','translate('+x.toFixed(2)+' '+rowY(i)+')');
        const phase=1.64*time+i*1.42;
        const rise=time===0?0:Math.sin(phase), heel=time===0?0:Math.sin(phase+.82);
        b.hull.setAttribute('transform','translate(0 '+n(1.45*s*rise)+') rotate('+n(1.42*heel)+' '+n(-49*s)+' -4)');
        b.wake.setAttribute('opacity',(.85-.13*rise).toFixed(2));
-       // Show published values only, even as the boats sail between months.
-       const str=after[b.id]+'%';
-       if(str!==b.value.textContent)b.value.textContent=str;
      }
    };
-   paint(0);title()
+   paint();title()
  }
- let renderRace=null,seaTime=0,previousFrame=0;
- function paint(t){
+ let renderRace=null,seaTime=0;
+ function paint(){
    if(!renderRace)return;
-   // Use the existing replay clock, including pause, hidden tabs and reduced motion.
-   const next=playing&&!reduced.matches?t:0;
-   if(next&&previousFrame)seaTime+=Math.min(.1,(next-previousFrame)/1000);
-   previousFrame=next;
    renderRace(reduced.matches?0:seaTime);
  }
  function tables(){
@@ -2039,7 +2057,8 @@ function tideRace(data){
  function markMonth(){
    for(const r of $$('#market-notes tr[data-month]'))r.classList.toggle('current',r.dataset.month===dates[idx]);
  }
- function refresh(){
+ function setupLabels(){
+   updateGGR=buildTideGGR(data,english,pickGgr);
    calendar.setAttribute('aria-label',choose('選取市佔率月份','Select a market share month'));
    times.forEach((b,k)=>{
      const d=dates[verified[k]],span=b.firstChild;
@@ -2051,8 +2070,10 @@ function tideRace(data){
      b.title=d.replace('-','.')+' · '+choose('花旗估算','Citi estimates');
      b.setAttribute('aria-description',b.title);
    });
-   progress();updateButton();daylight();title();paint(0);markMonth();
-   renderTideGGR(data,gMonth,english,pickGgr);
+ }
+ function refresh(){
+   progress();updateButton();daylight();title();paint();markMonth();
+   updateGGR(dates[idx]);
  }
  function animate(){
    cancelAnimationFrame(af);
@@ -2060,18 +2081,21 @@ function tideRace(data){
    else if(playing&&!manualReducedReplay){stop();return}
    if(!playing||!home||current||document.hidden||!live||verified.length<2){stamp=0;return}
    af=requestAnimationFrame(t=>{
-     if(stamp===0)stamp=t;
-     const elapsed=t-stamp;if(elapsed>=33){
-      stamp=t;pos+=Math.min(.15,elapsed/4000);sweep=Math.min(1,sweep+elapsed/900);
-      if(pos>=1){
-       last=idx;idx=nextRace(idx);pos=0;gMonth=dates[idx];sweep=reduced.matches||idx!==last+1?1:0;refresh();
-      }
-      progress();paint(t)
-     }animate()
+     const elapsed=stamp?t-stamp:0;
+     stamp=t;
+     pos+=Math.min(.15,elapsed/4000);
+     if(!reduced.matches)seaTime+=Math.min(.1,elapsed/1000);
+     if(pos>=1){
+       idx=nextRace(idx);pos-=1;refresh();
+     }else{
+       times[verified.indexOf(idx)].style.setProperty('--progress',(pos*100)+'%');
+       if(!reduced.matches)paint()
+     }
+     animate()
    })
  }
  $('#tide-more').onclick=()=>{const el=$('#market-notes');el.hidden=!el.hidden;$('#tide-more').setAttribute('aria-expanded',String(!el.hidden));$('#tide-more').lastElementChild.textContent=el.hidden?'＋':'−';if(!el.hidden)stop()};
- for(const el of $$('[data-lang]'))el.addEventListener('click',()=>{stage();refresh();tables()});
+ for(const el of $$('[data-lang]'))el.addEventListener('click',()=>{setupLabels();stage();refresh();tables()});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'){selected=hover='';title()}});
  document.addEventListener('mf-topic',stop);
  document.addEventListener('visibilitychange',animate);
@@ -2079,7 +2103,7 @@ function tideRace(data){
  new ResizeObserver(()=>{if(Math.abs(root.getBoundingClientRect().width-trackW)>.3)stage()}).observe(root);
  new IntersectionObserver(entries=>{live=entries[0].isIntersecting;animate()}).observe(root);
  reduced.addEventListener('change',e=>{manualReducedReplay=false;if(e.matches)stop()});
- daylight();stage();refresh();tables();animate()
+ setupLabels();stage();refresh();tables();animate()
 }
 harbourData().then(tideRace);
 
